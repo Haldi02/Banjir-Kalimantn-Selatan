@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Situasi Banjir — Kalimantan Selatan | Pusat Data BPBD</title>
+<meta name="description" content="Dasbor analisis potensi, dampak, dan rute distribusi logistik banjir Kalimantan Selatan (13 Kab/Kota)." />
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/python-visualization/folium@main/folium/templates/leaflet_heat.min.js"></script>
+
+<style>
+:root{
+  --ink:#081019; --ink2:#0b1622; --ink3:#0e1c2b;
+  --panel:#102133; --panel2:#0d1a29; --line:#1d3852; --line2:#25455f;
+  --hydro:#38c6ee; --hydro-deep:#1a80b3; --hydro-dim:#7fb8d4;
+  --sig1:#ff4d45; --wsp:#f6a723; --rng:#2fd0cf; --route:#67f0b4;
+  --text:#e8f1f8; --muted:#8ba3b6; --muted2:#5f778a;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Oswald',system-ui,sans-serif;
+  --body:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--ink); color:var(--text);
+  font-family:var(--body); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--hydro); text-decoration:none}
+h1,h2,h3,h4{font-family:var(--disp); font-weight:600; letter-spacing:.01em; margin:0}
+.mono{font-family:var(--mono)}
+.wrap{max-width:1240px; margin:0 auto; padding:0 22px}
+
+/* ============ COMMAND BAR ============ */
+.cmdbar{
+  position:sticky; top:0; z-index:1200;
+  background:linear-gradient(180deg,#06101a 0%, #081321 100%);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 6px 24px rgba(0,0,0,.5);
+}
+.cmdbar-inner{display:flex; align-items:center; gap:18px; padding:11px 22px; max-width:1400px; margin:0 auto}
+.brandmark{width:38px; height:38px; flex:none; position:relative}
+.brandmark svg{width:100%; height:100%; display:block}
+.brand-txt h1{font-size:19px; line-height:1; letter-spacing:.04em; text-transform:uppercase}
+.brand-txt .sub{font-size:11px; color:var(--muted); font-family:var(--mono); letter-spacing:.06em; margin-top:3px}
+.cmd-spacer{flex:1}
+.cmd-clock{text-align:right; font-family:var(--mono); font-size:11px; color:var(--muted); line-height:1.35}
+.cmd-clock .t{color:var(--hydro); font-size:14px; font-weight:600}
+.cmd-mini{display:flex; gap:0; border:1px solid var(--line); border-radius:7px; overflow:hidden}
+.cmd-mini .cell{padding:6px 13px; text-align:center; background:var(--panel2); border-right:1px solid var(--line)}
+.cmd-mini .cell:last-child{border-right:none}
+.cmd-mini .n{font-family:var(--disp); font-size:20px; font-weight:700; line-height:1}
+.cmd-mini .l{font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-top:2px}
+.dot{display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:middle}
+.c-sig1{color:var(--sig1)} .c-wsp{color:var(--wsp)} .c-rng{color:var(--rng)}
+.bg-sig1{background:var(--sig1)} .bg-wsp{background:var(--wsp)} .bg-rng{background:var(--rng)}
+
+/* ============ HERO / MAP ============ */
+.hero{position:relative; border-bottom:1px solid var(--line)}
+#map{width:100%; height:74vh; min-height:520px; background:#05252f; z-index:1}
+.hero-title{
+  position:absolute; top:18px; left:50%; transform:translateX(-50%); z-index:600;
+  background:rgba(6,16,26,.82); border:1px solid var(--line2); backdrop-filter:blur(3px);
+  padding:9px 20px; border-radius:9px; text-align:center; max-width:92%;
+}
+.hero-title h2{font-size:17px; text-transform:uppercase; letter-spacing:.05em}
+.hero-title .eyebrow{font-family:var(--mono); font-size:10px; color:var(--hydro); letter-spacing:.18em; text-transform:uppercase; margin-bottom:2px}
+.hero-title .thin{font-size:12px; color:var(--muted); font-family:var(--body); font-weight:400; margin-top:3px}
+
+.legend{
+  position:absolute; left:14px; bottom:16px; z-index:600;
+  background:rgba(8,18,28,.9); border:1px solid var(--line2); border-radius:10px;
+  padding:13px 15px; width:236px; backdrop-filter:blur(4px);
+}
+.legend h4{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--hydro-dim); margin-bottom:9px; font-family:var(--mono); font-weight:500}
+.legend-row{display:flex; align-items:center; gap:9px; font-size:12.5px; margin:5px 0}
+.legend-row .swatch{width:13px; height:13px; border-radius:50%; flex:none; border:2px solid rgba(255,255,255,.35)}
+.legend .note{font-size:10.5px; color:var(--muted2); margin-top:9px; line-height:1.4; border-top:1px solid var(--line); padding-top:8px}
+
+.layers{
+  position:absolute; right:14px; bottom:16px; z-index:600;
+  background:rgba(8,18,28,.9); border:1px solid var(--line2); border-radius:10px;
+  padding:12px 14px; backdrop-filter:blur(4px); width:200px;
+}
+.layers h4{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--hydro-dim); margin-bottom:9px; font-family:var(--mono); font-weight:500}
+.lyr{display:flex; align-items:center; gap:9px; padding:5px 0; cursor:pointer; font-size:12.5px; user-select:none}
+.lyr input{appearance:none; width:32px; height:17px; border-radius:20px; background:#22384a; position:relative; cursor:pointer; flex:none; transition:.2s; border:1px solid var(--line2)}
+.lyr input::after{content:""; position:absolute; width:12px; height:12px; border-radius:50%; background:#7d94a5; top:2px; left:2px; transition:.2s}
+.lyr input:checked{background:var(--hydro-deep); border-color:var(--hydro)}
+.lyr input:checked::after{left:16px; background:var(--hydro)}
+
+/* leaflet popup theme */
+.leaflet-popup-content-wrapper{background:#0c1b29; color:var(--text); border:1px solid var(--line2); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.leaflet-popup-tip{background:#0c1b29; border:1px solid var(--line2)}
+.leaflet-popup-content{margin:0; width:270px !important}
+.pp{padding:0}
+.pp-head{padding:11px 13px 9px; border-bottom:1px solid var(--line)}
+.pp-kab{font-family:var(--disp); font-size:16px; font-weight:600; line-height:1.1}
+.pp-kaw{font-size:11.5px; color:var(--muted); font-family:var(--mono); margin-top:3px}
+.pp-badge{display:inline-block; font-family:var(--mono); font-size:9.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; padding:3px 8px; border-radius:4px; margin-top:8px; color:#08131e}
+.pp-body{padding:11px 13px}
+.pp-lbl{font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; margin-bottom:3px}
+.pp-txt{font-size:12.5px; line-height:1.45; margin:0 0 11px; color:#d3e1ec}
+.pp-txt:last-child{margin-bottom:0}
+.pp-coord{font-family:var(--mono); font-size:10px; color:var(--muted2); padding:7px 13px; border-top:1px solid var(--line)}
+.pulse{animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}70%{transform:scale(2.4);opacity:0}100%{opacity:0}}
+
+/* ============ SECTIONS ============ */
+section{padding:62px 0}
+.sec-head{display:flex; align-items:baseline; gap:16px; margin-bottom:30px; border-bottom:1px solid var(--line); padding-bottom:16px}
+.sec-num{font-family:var(--mono); font-size:13px; color:var(--hydro); letter-spacing:.1em; font-weight:600}
+.sec-head h2{font-size:30px; text-transform:uppercase; letter-spacing:.02em; line-height:1}
+.sec-head .sec-sub{margin-left:auto; font-size:13px; color:var(--muted); max-width:360px; text-align:right; font-family:var(--body)}
+
+/* stat cards */
+.stats{display:grid; grid-template-columns:repeat(6,1fr); gap:14px}
+.stat{background:linear-gradient(160deg,var(--ink3),var(--panel2)); border:1px solid var(--line); border-radius:12px; padding:18px 16px; position:relative; overflow:hidden}
+.stat::before{content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--hydro)}
+.stat.s1::before{background:var(--sig1)} .stat.s2::before{background:var(--wsp)} .stat.s3::before{background:var(--rng)}
+.stat .n{font-family:var(--disp); font-size:42px; font-weight:700; line-height:.9}
+.stat .l{font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin-top:7px}
+.stat .x{font-size:11px; color:var(--muted2); margin-top:4px; font-family:var(--mono)}
+
+/* filter + cards */
+.filters{display:flex; gap:9px; flex-wrap:wrap; margin-bottom:24px}
+.chip{font-family:var(--mono); font-size:12px; letter-spacing:.03em; padding:7px 15px; border-radius:30px; border:1px solid var(--line2); background:transparent; color:var(--muted); cursor:pointer; transition:.15s}
+.chip:hover{border-color:var(--hydro); color:var(--text)}
+.chip.active{background:var(--hydro); border-color:var(--hydro); color:#06131e; font-weight:600}
+.chip.active.f1{background:var(--sig1); border-color:var(--sig1)}
+.chip.active.f2{background:var(--wsp); border-color:var(--wsp)}
+.chip.active.f3{background:var(--rng); border-color:var(--rng)}
+
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px}
+.card{background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:0; overflow:hidden; transition:.18s; display:flex; flex-direction:column}
+.card:hover{border-color:var(--line2); transform:translateY(-2px); box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.card-top{padding:15px 16px 12px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:flex-start; gap:10px}
+.card-kab{font-family:var(--disp); font-size:18px; font-weight:600; line-height:1.05}
+.card-kaw{font-size:11.5px; color:var(--muted); font-family:var(--mono); margin-top:4px}
+.badge{font-family:var(--mono); font-size:9px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; padding:4px 8px; border-radius:5px; white-space:nowrap; color:#08131e; flex:none}
+.card-body{padding:14px 16px; flex:1}
+.card-lbl{font-family:var(--mono); font-size:9px; letter-spacing:.11em; text-transform:uppercase; color:var(--hydro-dim); margin-bottom:3px}
+.card-lbl.dmp{color:var(--wsp)}
+.card-txt{font-size:13px; line-height:1.5; color:#cdddea; margin:0 0 13px}
+.card-txt:last-child{margin-bottom:0}
+.card-foot{padding:9px 16px; border-top:1px solid var(--line); font-family:var(--mono); font-size:10px; color:var(--muted2); display:flex; justify-content:space-between}
+
+/* banjarmasin */
+.bjm-grid{display:grid; grid-template-columns:1.15fr .85fr; gap:22px; align-items:stretch}
+#map-bjm{height:100%; min-height:460px; border-radius:12px; border:1px solid var(--line); background:#eef2f4}
+.bjm-list{background:var(--panel2); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column}
+.bjm-list .hd{padding:13px 16px; border-bottom:1px solid var(--line); font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--hydro-dim)}
+.bjm-rows{overflow-y:auto; max-height:520px}
+.bjm-row{display:grid; grid-template-columns:34px 1fr auto; gap:11px; align-items:center; padding:11px 16px; border-bottom:1px solid var(--line)}
+.bjm-row:last-child{border-bottom:none}
+.bjm-w{font-family:var(--disp); font-size:19px; font-weight:700; text-align:center; width:34px; height:34px; line-height:34px; border-radius:8px; flex:none}
+.bjm-nm{font-weight:600; font-size:14px}
+.bjm-kec{font-size:11px; color:var(--muted); font-family:var(--mono)}
+.bjm-ket{font-size:11.5px; color:var(--muted); text-align:right; max-width:160px}
+
+/* logistik */
+.log-grid{display:grid; grid-template-columns:300px 1fr; gap:22px; align-items:start}
+.posko{background:linear-gradient(165deg,#0f2536,#0b1a28); border:1px solid var(--line2); border-radius:14px; padding:22px; position:sticky; top:78px}
+.posko .tag{font-family:var(--mono); font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--route)}
+.posko h3{font-size:24px; margin:8px 0 3px; line-height:1.05}
+.posko .co{font-family:var(--mono); font-size:11px; color:var(--muted)}
+.posko-stat{margin-top:20px; padding-top:18px; border-top:1px solid var(--line)}
+.posko-stat .row{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:13px}
+.posko-stat .row .lb{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+.posko-stat .row .vl{font-family:var(--disp); font-size:26px; font-weight:700}
+.posko-stat .row .vl small{font-size:12px; color:var(--muted); font-weight:400}
+.posko-note{font-size:11px; color:var(--muted2); margin-top:12px; line-height:1.5}
+
+.logtable{width:100%; border-collapse:collapse; background:var(--panel2); border:1px solid var(--line); border-radius:12px; overflow:hidden}
+.logtable th{font-family:var(--mono); font-size:10px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); text-align:left; padding:12px 16px; background:var(--ink3); border-bottom:1px solid var(--line2)}
+.logtable th.r,.logtable td.r{text-align:right}
+.logtable td{padding:11px 16px; border-bottom:1px solid var(--line); font-size:13.5px}
+.logtable tr:last-child td{border-bottom:none}
+.logtable tr:hover td{background:rgba(56,198,238,.05)}
+.rank{font-family:var(--mono); color:var(--muted2); font-size:12px; width:34px}
+.kmbar{position:relative; height:5px; background:#16283a; border-radius:3px; margin-top:5px; overflow:hidden}
+.kmbar span{position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg,var(--hydro-deep),var(--hydro)); border-radius:3px}
+.kmval{font-family:var(--mono); font-weight:600; color:var(--hydro)}
+
+/* footer */
+footer{border-top:1px solid var(--line); padding:34px 0 44px; margin-top:20px}
+.foot-grid{display:flex; justify-content:space-between; gap:30px; flex-wrap:wrap; font-size:12.5px; color:var(--muted)}
+.foot-grid h4{font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--hydro-dim); font-family:var(--mono); margin-bottom:10px; font-weight:500}
+.foot-grid ul{list-style:none; padding:0; margin:0; line-height:1.9}
+.foot-note{margin-top:26px; padding-top:18px; border-top:1px solid var(--line); font-size:11px; color:var(--muted2); line-height:1.6}
+
+@media(max-width:1000px){
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .bjm-grid,.log-grid{grid-template-columns:1fr}
+  .posko{position:static}
+  #map-bjm{min-height:380px}
+  .cmd-mini{display:none}
+}
+@media(max-width:640px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .sec-head{flex-wrap:wrap} .sec-head .sec-sub{margin-left:0; text-align:left; max-width:none}
+  .sec-head h2{font-size:23px}
+  .cmd-clock{display:none}
+  #map{height:64vh}
+  .legend{width:200px}
+  .layers{width:170px}
+  .brand-txt h1{font-size:15px}
+}
+</style>
+</head>
+<body>
+<script>
+/* ============================================================
+   DATA BANJIR KALIMANTAN SELATAN
+   Gabungan dari: Peta_Analisis_Banjir_Kalsel_Lengkap,
+   Peta_Banjir_Banjarmasin, dan Peta_titik_banjir (logistik)
+   ============================================================ */
+
+/* Skala status:
+   siaga1  -> Siaga 1 / Tanggap Darurat (darkred)
+   waspada -> Waspada (orange)
+   ringan  -> Siaga Ringan (cadetblue/kuning)  */
+
+const TITIK = [
+  { kab:"Kab. Banjar", kawasan:"Martapura & Astambul", status:"siaga1", label:"Siaga 1", lat:-3.4116, lon:114.8519, radius:8000, heat:10,
+    risiko:"Luapan Sungai Martapura akibat kiriman hulu Riam Kiwa.",
+    dampak:"Lebih dari 12.000 KK terdampak, ribuan rumah terendam hingga atap." },
+  { kab:"Kab. Banjar", kawasan:"Sungai Tabuk & Martapura Barat", status:"siaga1", label:"Siaga 1", lat:-3.375, lon:114.73, radius:8000, heat:9,
+    risiko:"Pertemuan luapan sungai dan pasang surut laut (Rob).",
+    dampak:"Kawasan lumbung padi rusak, jalan poros desa terputus total." },
+  { kab:"Kab. Banjar", kawasan:"Pengaron & Simpang Empat", status:"waspada", label:"Waspada", lat:-3.2, lon:115.05, radius:5000, heat:8,
+    risiko:"Banjir bandang kiriman cepat dari dataran tinggi/hulu.",
+    dampak:"Infrastruktur jembatan gantung putus, 3.500 jiwa terisolir." },
+  { kab:"Kab. Hulu Sungai Tengah", kawasan:"Barabai (Pusat Kota)", status:"siaga1", label:"Siaga 1", lat:-2.5937, lon:115.3853, radius:8000, heat:10,
+    risiko:"Limpasan debit air ekstrem dari Pegunungan Meratus.",
+    dampak:"Pusat ekonomi lumpuh, ketinggian air 50-100 cm, 8.000+ warga mengungsi." },
+  { kab:"Kab. Hulu Sungai Tengah", kawasan:"Hantakan & Batu Benawa", status:"siaga1", label:"Tanggap Darurat", lat:-2.6653, lon:115.48, radius:8000, heat:9,
+    risiko:"Banjir Bandang & Longsor susulan di hulu.",
+    dampak:"Ratusan rumah hanyut/rusak berat, aliran listrik padam total." },
+  { kab:"Kab. Barito Kuala", kawasan:"Jejangkit & Mandastana", status:"siaga1", label:"Siaga 1", lat:-3.0561, lon:114.6542, radius:8000, heat:9,
+    risiko:"Banjir genangan panjang (slow onset) karena topografi cekungan.",
+    dampak:"Lebih dari 4.000 hektare sawah gagal panen, air surut sangat lambat (berminggu-minggu)." },
+  { kab:"Kab. Barito Kuala", kawasan:"Kuripan & Tabukan", status:"waspada", label:"Waspada", lat:-2.85, lon:114.75, radius:5000, heat:7,
+    risiko:"Luapan Sungai Barito saat puncak musim hujan.",
+    dampak:"Pemukiman bantaran sungai terendam 40-60 cm." },
+  { kab:"Kota Banjarmasin", kawasan:"Banjarmasin Selatan (Basirih, Kelayan)", status:"waspada", label:"Waspada", lat:-3.3512, lon:114.5888, radius:5000, heat:8,
+    risiko:"Banjir ROB (Air pasang laut ekstrem) & penurunan muka tanah.",
+    dampak:"Genangan jalan raya tinggi, aktivitas logistik pelabuhan terganggu." },
+  { kab:"Kota Banjarmasin", kawasan:"Banjarmasin Utara (Alalak, Sei Andai)", status:"waspada", label:"Waspada", lat:-3.2845, lon:114.6062, radius:5000, heat:7,
+    risiko:"Intensitas hujan lokal tinggi dipadu pasang sungai.",
+    dampak:"Ribuan rumah padat penduduk terendam hingga selutut." },
+  { kab:"Kab. Tanah Laut", kawasan:"Kurau & Bumi Makmur", status:"waspada", label:"Waspada", lat:-3.65, lon:114.68, radius:5000, heat:8,
+    risiko:"Banjir rob pesisir pantai & luapan muara sungai.",
+    dampak:"Tambak nelayan hancur, akses jalan provinsi terendam." },
+  { kab:"Kab. Tanah Laut", kawasan:"Pelaihari & Bajuin", status:"ringan", label:"Siaga Ringan", lat:-3.7972, lon:114.7656, radius:3000, heat:6,
+    risiko:"Limpasan air dari perbukitan akibat penyempitan drainase.",
+    dampak:"Genangan temporer di wilayah pasar dan jalan poros." },
+  { kab:"Kota Banjarbaru", kawasan:"Cempaka & Sungai Tiung", status:"waspada", label:"Waspada", lat:-3.4833, lon:114.85, radius:5000, heat:8,
+    risiko:"Banjir bandang lokal (Flash flood) karena alih fungsi lahan resapan.",
+    dampak:"Air naik dalam hitungan jam, ratusan rumah & area pendulangan intan terendam." },
+  { kab:"Kab. Hulu Sungai Selatan", kawasan:"Kawasan Daha (Nagara)", status:"waspada", label:"Waspada", lat:-2.7167, lon:115.15, radius:5000, heat:8,
+    risiko:"Banjir genangan kawasan rawa/lebak yang meluas.",
+    dampak:"Masyarakat harus menggunakan perahu, rumah lanting terdampak arus." },
+  { kab:"Kab. Hulu Sungai Selatan", kawasan:"Kandangan (Pusat Kota)", status:"ringan", label:"Siaga Ringan", lat:-2.7712, lon:115.2625, radius:3000, heat:6,
+    risiko:"Luapan Sungai Amandit saat curah hujan hulu tinggi.",
+    dampak:"Jalan raya dan fasilitas pemerintahan tergenang temporer." },
+  { kab:"Kab. Hulu Sungai Utara", kawasan:"Amuntai & Sungai Banar", status:"siaga1", label:"Siaga 1", lat:-2.4169, lon:115.2348, radius:8000, heat:9,
+    risiko:"Titik temu 3 sungai besar (Balangan, Tabalong, Negara) memicu luapan ekstrem.",
+    dampak:"Sebagian besar wilayah kota terendam, jalan lintas provinsi lumpuh." },
+  { kab:"Kab. Tabalong", kawasan:"Kelua & Banua Lawas", status:"waspada", label:"Waspada", lat:-2.1706, lon:115.3789, radius:5000, heat:7,
+    risiko:"Limpasan air sungai dari arah utara pegunungan.",
+    dampak:"Perkebunan karet dan pemukiman pinggir sungai terendam." },
+  { kab:"Kab. Balangan", kawasan:"Juai & Halong", status:"waspada", label:"Waspada", lat:-2.3364, lon:115.4633, radius:5000, heat:7,
+    risiko:"Luapan Sungai Balangan dan Sungai Pitap.",
+    dampak:"Jembatan penghubung desa terancam putus, puluhan rumah kemasukan air." },
+  { kab:"Kab. Tapin", kawasan:"Binuang & Margasari", status:"waspada", label:"Waspada", lat:-2.9304, lon:115.1565, radius:5000, heat:7,
+    risiko:"Limpasan air tambang dan luapan Sungai Tapin.",
+    dampak:"Kawasan perbatasan Tapin-Batola tergenang cukup lama." },
+  { kab:"Kab. Tanah Bumbu", kawasan:"Satui & Kusan Hilir", status:"waspada", label:"Waspada", lat:-3.7333, lon:115.4667, radius:5000, heat:8,
+    risiko:"Luapan Sungai Satui akibat intensitas hujan tinggi & pasang laut.",
+    dampak:"Jalan Trans Kalimantan terputus, antrean kendaraan panjang, warga pesisir dievakuasi." },
+  { kab:"Kab. Kotabaru", kawasan:"Kelumpang & Pulau Laut", status:"ringan", label:"Siaga Ringan", lat:-3.2384, lon:116.2238, radius:3000, heat:6,
+    risiko:"Tanah longsor dan banjir bandang sporadis.",
+    dampak:"Kerusakan rumah di lereng perbukitan dan genangan desa pesisir." }
+];
+
+/* Detail titik banjir Kota Banjarmasin (level kelurahan)
+   Sumber: data historis Jan 2021 & titik Rob BPBD */
+const BANJARMASIN = [
+  { lokasi:"Sungai Andai", kec:"Banjarmasin Utara", lat:-3.2845, lon:114.6062, bobot:10, ket:"Banjir terparah 2021, banyak warga mengungsi." },
+  { lokasi:"Alalak Utara", kec:"Banjarmasin Utara", lat:-3.2731, lon:114.5802, bobot:9, ket:"Terdampak parah banjir besar, topografi lahan basah." },
+  { lokasi:"Sungai Lulut", kec:"Banjarmasin Timur", lat:-3.3288, lon:114.6300, bobot:9, ket:"Kawasan perbatasan, rawan banjir kiriman DAS Martapura." },
+  { lokasi:"Basirih", kec:"Banjarmasin Barat", lat:-3.3444, lon:114.5686, bobot:9, ket:"Banjir Rob capai 1 meter (Desember 2021)." },
+  { lokasi:"Pemurus Dalam", kec:"Banjarmasin Selatan", lat:-3.3562, lon:114.6020, bobot:7, ket:"Rawan banjir rob dan genangan air pasang." },
+  { lokasi:"Pengambangan", kec:"Banjarmasin Timur", lat:-3.3250, lon:114.6120, bobot:7, ket:"Rawan banjir rob dari Sungai Martapura." },
+  { lokasi:"Kelayan Tengah", kec:"Banjarmasin Selatan", lat:-3.3400, lon:114.5850, bobot:6, ket:"Kawasan padat penduduk, sering terdampak pasang surut." },
+  { lokasi:"Sungai Jingah", kec:"Banjarmasin Utara", lat:-3.3080, lon:114.5940, bobot:6, ket:"Bantaran sungai, langganan banjir tahunan." },
+  { lokasi:"Kuripan (Jl. Manggis)", kec:"Banjarmasin Timur", lat:-3.3211, lon:114.6033, bobot:5, ket:"Titik rawan genangan rob jalan raya." },
+  { lokasi:"Teluk Tiram", kec:"Banjarmasin Barat", lat:-3.3235, lon:114.5755, bobot:5, ket:"Sering tergenang saat curah hujan tinggi & rob." },
+  { lokasi:"Teluk Dalam", kec:"Banjarmasin Tengah", lat:-3.3180, lon:114.5840, bobot:4, ket:"Genangan jalan raya pusat kota." }
+];
+
+/* Distribusi logistik: jarak dari Posko BPBD Kalsel (Banjarbaru)
+   Sumber: Peta_titik_banjir (analisis rute terdekat) */
+const POSKO = { nama:"Posko BPBD Kalsel (Banjarbaru)", lat:-3.4687, lon:114.8194 };
+
+const LOGISTIK = [
+  { tujuan:"Kab. Banjar (Martapura)", km:9.1 },
+  { tujuan:"Banjarmasin", km:41.3 },
+  { tujuan:"Tanah Laut (Pelaihari)", km:49.3 },
+  { tujuan:"Barito Kuala (Marabahan)", km:73.3 },
+  { tujuan:"Tanbu (Satui/Sungai Danau)", km:83.2 },
+  { tujuan:"Tapin (Rantau)", km:94.4 },
+  { tujuan:"Tanbu (Sungai Loban)", km:114.7 },
+  { tujuan:"HSS (Daha Selatan / Nagara)", km:116.6 },
+  { tujuan:"HSS (Padang Batung)", km:120.1 },
+  { tujuan:"HSS (Kandangan)", km:122.4 },
+  { tujuan:"Tanbu (Kusan Hulu / Pacakan)", km:127.4 },
+  { tujuan:"HSS (Angkinang)", km:133.9 },
+  { tujuan:"Tanbu (Kusan Hilir / Pagatan)", km:144.1 },
+  { tujuan:"HST (Barabai)", km:157.5 },
+  { tujuan:"HSU (Amuntai)", km:170.6 },
+  { tujuan:"Tanah Bumbu (Batulicin)", km:176.9 },
+  { tujuan:"Balangan (Paringin)", km:197.9 },
+  { tujuan:"Tabalong (Tanjung)", km:211.7 },
+  { tujuan:"Kotabaru", km:214.8 }
+];
+
+/* Waypoint rute keliling (TSP) untuk distribusi logistik.
+   Titik pertama & terakhir = Posko BPBD. */
+const RUTE_WAYPOINTS = [
+  [-3.4687,114.8194],[-3.7944,114.7772],[-3.785,115.275],[-3.7,115.55],
+  [-3.2833,115.65],[-3.595,115.776],[-3.45,116.0],[-3.2333,116.2333],
+  [-2.1833,115.4],[-2.3244,115.4744],[-2.5833,115.3833],[-2.7167,115.3],
+  [-2.8167,115.2833],[-2.7758,115.2503],[-2.4167,115.25],[-2.7358,115.0763],
+  [-2.9333,115.15],[-2.9833,114.7667],[-3.3166,114.5901],[-3.4167,114.85],
+  [-3.4687,114.8194]
+];
+
+const RUTE_INFO = {
+  totalGarisLurus: 1162.7,   // total rute memutar (haversine/DE)
+  totalJalanNyata: 1336.45,  // total rute jalan nyata (OSRM)
+  jumlahTujuan: 19
+};
+</script>
+<!-- ============ COMMAND BAR ============ -->
+<header class="cmdbar">
+  <div class="cmdbar-inner">
+    <div class="brandmark">
+      <svg viewBox="0 0 40 40" fill="none">
+        <path d="M20 3 C20 3 33 18 33 27 A13 13 0 1 1 7 27 C7 18 20 3 20 3Z" fill="#0d1e2c" stroke="#38c6ee" stroke-width="1.6"/>
+        <path d="M20 12 C20 12 27 20 27 26 A7 7 0 0 1 13 26 C13 20 20 12 20 12Z" fill="#1a80b3" opacity="0.65"/>
+        <path d="M14 24 h12 M15.5 28 h9" stroke="#67f0b4" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="brand-txt">
+      <h1>Situasi Banjir · Kalsel</h1>
+      <div class="sub">PUSAT DATA & ANALISIS DAMPAK — 13 KAB/KOTA</div>
+    </div>
+    <div class="cmd-spacer"></div>
+    <div class="cmd-mini" id="cmdMini"></div>
+    <div class="cmd-clock">
+      <div class="t" id="clock">--:--:--</div>
+      <div id="cdate">Memuat…</div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ HERO MAP ============ -->
+<div class="hero">
+  <div class="hero-title">
+    <div class="eyebrow">Peta Operasi · Real-Time Analitik</div>
+    <h2>Potensi &amp; Dampak Banjir Kalimantan Selatan</h2>
+    <div class="thin">Sebaran titik rawan, estimasi luas terdampak, dan rute distribusi logistik dari Posko BPBD</div>
+  </div>
+  <div id="map"></div>
+
+  <div class="legend">
+    <h4>Indikator Status</h4>
+    <div class="legend-row"><span class="swatch bg-sig1"></span> Siaga 1 / Tanggap Darurat</div>
+    <div class="legend-row"><span class="swatch bg-wsp"></span> Waspada (Menengah / Rob)</div>
+    <div class="legend-row"><span class="swatch bg-rng"></span> Siaga Ringan (Genangan)</div>
+    <div class="note">Radius lingkaran = estimasi luas area terdampak. Warna panas peta = intensitas kerawanan.</div>
+  </div>
+
+  <div class="layers">
+    <h4>Lapisan Peta</h4>
+    <label class="lyr"><input type="checkbox" id="ly-heat" checked> Peta panas (heatmap)</label>
+    <label class="lyr"><input type="checkbox" id="ly-mark" checked> Titik rawan</label>
+    <label class="lyr"><input type="checkbox" id="ly-circ" checked> Lingkaran dampak</label>
+    <label class="lyr"><input type="checkbox" id="ly-rute"> Rute logistik</label>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ============ 01 RINGKASAN ============ -->
+  <section id="ringkasan">
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2>Ringkasan Situasi</h2>
+      <div class="sec-sub">Agregat dari 20 titik pantau tersebar di 13 kabupaten/kota se-Kalimantan Selatan.</div>
+    </div>
+    <div class="stats" id="statGrid"></div>
+  </section>
+
+  <!-- ============ 02 DAFTAR TITIK ============ -->
+  <section id="titik">
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2>Titik Rawan &amp; Dampak</h2>
+      <div class="sec-sub">Klik status untuk menyaring. Tiap kartu memuat potensi risiko dan dampak terkini.</div>
+    </div>
+    <div class="filters" id="filters">
+      <button class="chip active" data-f="all">Semua</button>
+      <button class="chip f1" data-f="siaga1"><span class="dot bg-sig1"></span>Siaga 1</button>
+      <button class="chip f2" data-f="waspada"><span class="dot bg-wsp"></span>Waspada</button>
+      <button class="chip f3" data-f="ringan"><span class="dot bg-rng"></span>Siaga Ringan</button>
+    </div>
+    <div class="cards" id="cardGrid"></div>
+  </section>
+
+  <!-- ============ 03 FOKUS BANJARMASIN ============ -->
+  <section id="banjarmasin">
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2>Fokus · Kota Banjarmasin</h2>
+      <div class="sec-sub">Titik rawan tingkat kelurahan berdasarkan riwayat banjir 2021 &amp; data Rob BPBD.</div>
+    </div>
+    <div class="bjm-grid">
+      <div id="map-bjm"></div>
+      <div class="bjm-list">
+        <div class="hd">Peringkat Keparahan · Skala 1–10</div>
+        <div class="bjm-rows" id="bjmRows"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 04 LOGISTIK ============ -->
+  <section id="logistik">
+    <div class="sec-head">
+      <span class="sec-num">04</span>
+      <h2>Distribusi Logistik</h2>
+      <div class="sec-sub">Estimasi jarak tempuh distribusi bantuan dari posko komando ke tiap wilayah terdampak.</div>
+    </div>
+    <div class="log-grid">
+      <div class="posko" id="posko"></div>
+      <table class="logtable">
+        <thead>
+          <tr><th class="rank">#</th><th>Wilayah Tujuan</th><th class="r">Jarak</th></tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div style="max-width:340px">
+        <h4>Tentang Dasbor</h4>
+        <p style="margin:0; line-height:1.6">Gabungan analisis spasial banjir Kalimantan Selatan: sebaran potensi &amp; dampak 13 kab/kota, fokus kelurahan Kota Banjarmasin, serta perhitungan rute distribusi logistik dari Posko BPBD.</p>
+      </div>
+      <div>
+        <h4>Sumber Data</h4>
+        <ul>
+          <li>Analisis Potensi &amp; Dampak Banjir (13 Kab/Kota)</li>
+          <li>Data historis banjir Banjarmasin Jan 2021</li>
+          <li>Titik Rob BPBD Kalsel</li>
+          <li>Analisis rute terdekat (OSRM &amp; haversine)</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Navigasi</h4>
+        <ul>
+          <li><a href="#ringkasan">Ringkasan Situasi</a></li>
+          <li><a href="#titik">Titik Rawan &amp; Dampak</a></li>
+          <li><a href="#banjarmasin">Fokus Banjarmasin</a></li>
+          <li><a href="#logistik">Distribusi Logistik</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-note">
+      Dasbor bersifat ilustratif untuk perencanaan tanggap darurat. Angka dampak merupakan estimasi berbasis data historis dan analisis kerawanan, bukan pencacahan resmi terkini. Peta: © OpenStreetMap · © CARTO.
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ---------- warna per status ---------- */
+const CLR = {
+  siaga1:{ pin:"#ff4d45", fill:"#ff4d45", label:"Siaga 1" },
+  waspada:{ pin:"#f6a723", fill:"#f6a723", label:"Waspada" },
+  ringan:{ pin:"#2fd0cf", fill:"#2fd0cf", label:"Siaga Ringan" }
+};
+
+/* ---------- jam ---------- */
+function tickClock(){
+  const now=new Date();
+  const p=n=>String(n).padStart(2,"0");
+  document.getElementById("clock").textContent=`${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
+  document.getElementById("cdate").textContent=now.toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ---------- hitung agregat ---------- */
+const count={siaga1:0,waspada:0,ringan:0};
+TITIK.forEach(t=>count[t.status]++);
+const kabSet=new Set(TITIK.map(t=>t.kab));
+
+/* mini command counters */
+document.getElementById("cmdMini").innerHTML=`
+  <div class="cell"><div class="n c-sig1">${count.siaga1}</div><div class="l">Siaga 1</div></div>
+  <div class="cell"><div class="n c-wsp">${count.waspada}</div><div class="l">Waspada</div></div>
+  <div class="cell"><div class="n c-rng">${count.ringan}</div><div class="l">Ringan</div></div>`;
+
+/* stat cards */
+document.getElementById("statGrid").innerHTML=`
+  <div class="stat"><div class="n">${TITIK.length}</div><div class="l">Titik Pantau</div><div class="x">se-Kalsel</div></div>
+  <div class="stat s1"><div class="n">${count.siaga1}</div><div class="l">Siaga 1</div><div class="x">status kritis</div></div>
+  <div class="stat s2"><div class="n">${count.waspada}</div><div class="l">Waspada</div><div class="x">menengah / rob</div></div>
+  <div class="stat s3"><div class="n">${count.ringan}</div><div class="l">Siaga Ringan</div><div class="x">genangan</div></div>
+  <div class="stat"><div class="n">${kabSet.size}</div><div class="l">Kab / Kota</div><div class="x">terpantau</div></div>
+  <div class="stat s1"><div class="n">12rb<small style="font-size:18px">+</small></div><div class="l">KK Terberat</div><div class="x">Kab. Banjar</div></div>`;
+
+/* ---------- PETA UTAMA ---------- */
+const map=L.map("map",{center:[-2.95,115.25],zoom:8,zoomControl:true,preferCanvas:true});
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{
+  attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:"abcd", maxZoom:19
+}).addTo(map);
+
+/* layer groups */
+const gHeat=L.heatLayer(TITIK.map(t=>[t.lat,t.lon,t.heat]),{minOpacity:.45,radius:35,blur:22,maxZoom:12,
+  gradient:{0.2:"#1a80b3",0.4:"#2fd0cf",0.6:"#f6a723",0.8:"#ff7a3d",1.0:"#ff4d45"}});
+const gCirc=L.layerGroup();
+const gMark=L.layerGroup();
+const gRute=L.layerGroup();
+
+function badgeStyle(s){return `background:${CLR[s].fill}`;}
+
+TITIK.forEach(t=>{
+  const c=CLR[t.status];
+  // lingkaran dampak
+  L.circle([t.lat,t.lon],{radius:t.radius,color:c.fill,weight:1,fillColor:c.fill,fillOpacity:.12}).addTo(gCirc);
+  // marker
+  const isCrit=t.status==="siaga1";
+  const html=`<div style="position:relative;width:20px;height:20px">
+      ${isCrit?`<div class="pulse" style="position:absolute;inset:0;border-radius:50%;background:${c.fill}"></div>`:""}
+      <div style="position:absolute;inset:0;border-radius:50%;background:${c.fill};border:2.5px solid #08131e;box-shadow:0 0 0 1px ${c.fill}"></div>
+    </div>`;
+  const icon=L.divIcon({html,className:"",iconSize:[20,20],iconAnchor:[10,10]});
+  const popup=`<div class="pp">
+      <div class="pp-head">
+        <div class="pp-kab">${t.kab}</div>
+        <div class="pp-kaw">${t.kawasan}</div>
+        <span class="pp-badge" style="${badgeStyle(t.status)}">${t.label}</span>
+      </div>
+      <div class="pp-body">
+        <div class="pp-lbl" style="color:${c.fill}">Potensi Risiko</div>
+        <p class="pp-txt">${t.risiko}</p>
+        <div class="pp-lbl" style="color:#f6a723">Dampak Terkini</div>
+        <p class="pp-txt">${t.dampak}</p>
+      </div>
+      <div class="pp-coord">◎ ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)} · radius ~${(t.radius/1000)} km</div>
+    </div>`;
+  L.marker([t.lat,t.lon],{icon}).bindPopup(popup,{maxWidth:290}).addTo(gMark);
+});
+
+/* rute logistik */
+L.polyline(RUTE_WAYPOINTS,{color:"#67f0b4",weight:3,opacity:.85,dashArray:"1,7",lineCap:"round"}).addTo(gRute);
+L.circleMarker([POSKO.lat,POSKO.lon],{radius:8,color:"#67f0b4",weight:2,fillColor:"#0b1a28",fillOpacity:1})
+  .bindPopup(`<div class="pp"><div class="pp-head"><div class="pp-kab" style="color:#67f0b4">${POSKO.nama}</div><span class="pp-badge" style="background:#67f0b4">Posko Komando</span></div><div class="pp-coord">◎ ${POSKO.lat}, ${POSKO.lon}</div></div>`)
+  .addTo(gRute);
+
+gHeat.addTo(map); gCirc.addTo(map); gMark.addTo(map);
+
+/* toggles */
+function bind(id,layer){document.getElementById(id).addEventListener("change",e=>{e.target.checked?layer.addTo(map):map.removeLayer(layer);});}
+bind("ly-heat",gHeat); bind("ly-mark",gMark); bind("ly-circ",gCirc); bind("ly-rute",gRute);
+
+/* ---------- KARTU TITIK ---------- */
+const grid=document.getElementById("cardGrid");
+function renderCards(f){
+  grid.innerHTML="";
+  TITIK.filter(t=>f==="all"||t.status===f).forEach(t=>{
+    const c=CLR[t.status];
+    grid.insertAdjacentHTML("beforeend",`
+      <div class="card">
+        <div class="card-top">
+          <div><div class="card-kab">${t.kab}</div><div class="card-kaw">${t.kawasan}</div></div>
+          <span class="badge" style="${badgeStyle(t.status)}">${t.label}</span>
+        </div>
+        <div class="card-body">
+          <div class="card-lbl">Potensi Risiko</div>
+          <p class="card-txt">${t.risiko}</p>
+          <div class="card-lbl dmp">Dampak Terkini</div>
+          <p class="card-txt">${t.dampak}</p>
+        </div>
+        <div class="card-foot"><span>◎ ${t.lat.toFixed(4)}, ${t.lon.toFixed(4)}</span><span>~${t.radius/1000} km²·est</span></div>
+      </div>`);
+  });
+}
+renderCards("all");
+document.querySelectorAll("#filters .chip").forEach(chip=>{
+  chip.addEventListener("click",()=>{
+    document.querySelectorAll("#filters .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    renderCards(chip.dataset.f);
+  });
+});
+
+/* ---------- BANJARMASIN ---------- */
+function bjmColor(b){ return b>=9?"#ff4d45":b>=7?"#f6a723":b>=5?"#38c6ee":"#2fd0cf"; }
+const mapB=L.map("map-bjm",{center:[-3.318,114.594],zoom:12,zoomControl:true,scrollWheelZoom:false});
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",{
+  attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:"abcd", maxZoom:19}).addTo(mapB);
+L.heatLayer(BANJARMASIN.map(b=>[b.lat,b.lon,b.bobot]),{minOpacity:.4,radius:38,blur:26,
+  gradient:{0.3:"#38c6ee",0.55:"#f6a723",0.8:"#ff4d45"}}).addTo(mapB);
+BANJARMASIN.forEach(b=>{
+  L.circleMarker([b.lat,b.lon],{radius:6+b.bobot*.6,color:bjmColor(b.bobot),weight:2,fillColor:bjmColor(b.bobot),fillOpacity:.55})
+   .bindPopup(`<div class="pp"><div class="pp-head"><div class="pp-kab">${b.lokasi}</div><div class="pp-kaw">${b.kec}</div><span class="pp-badge" style="background:${bjmColor(b.bobot)}">Bobot ${b.bobot}/10</span></div><div class="pp-body"><p class="pp-txt">${b.ket}</p></div></div>`)
+   .addTo(mapB);
+});
+const bjmSorted=[...BANJARMASIN].sort((a,b)=>b.bobot-a.bobot);
+document.getElementById("bjmRows").innerHTML=bjmSorted.map(b=>`
+  <div class="bjm-row">
+    <div class="bjm-w" style="background:${bjmColor(b.bobot)}22;color:${bjmColor(b.bobot)};border:1px solid ${bjmColor(b.bobot)}55">${b.bobot}</div>
+    <div><div class="bjm-nm">${b.lokasi}</div><div class="bjm-kec">${b.kec}</div></div>
+    <div class="bjm-ket">${b.ket}</div>
+  </div>`).join("");
+
+/* ---------- LOGISTIK ---------- */
+document.getElementById("posko").innerHTML=`
+  <div class="tag">◈ Titik Komando</div>
+  <h3>${POSKO.nama.replace(" (Banjarbaru)","")}</h3>
+  <div class="co">Banjarbaru · ${POSKO.lat}, ${POSKO.lon}</div>
+  <div class="posko-stat">
+    <div class="row"><span class="lb">Wilayah tujuan</span><span class="vl">${RUTE_INFO.jumlahTujuan}</span></div>
+    <div class="row"><span class="lb">Rute jalan nyata (OSRM)</span><span class="vl">${RUTE_INFO.totalJalanNyata}<small> km</small></span></div>
+    <div class="row"><span class="lb">Rute garis lurus</span><span class="vl">${RUTE_INFO.totalGarisLurus}<small> km</small></span></div>
+    <div class="posko-note">Total jarak rute keliling (memutar) distribusi ke seluruh wilayah terdampak. Selisih OSRM vs garis lurus mencerminkan lekukan jalan aktual di lapangan.</div>
+  </div>`;
+
+const maxKm=Math.max(...LOGISTIK.map(l=>l.km));
+document.getElementById("logBody").innerHTML=LOGISTIK.map((l,i)=>`
+  <tr>
+    <td class="rank">${String(i+1).padStart(2,"0")}</td>
+    <td>${l.tujuan}<div class="kmbar"><span style="width:${(l.km/maxKm*100).toFixed(0)}%"></span></div></td>
+    <td class="r"><span class="kmval">${l.km.toFixed(1)}</span> <span style="color:var(--muted2);font-size:11px">km</span></td>
+  </tr>`).join("");
+</script>
+</body>
+</html>
